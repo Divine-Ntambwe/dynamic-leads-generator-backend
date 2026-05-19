@@ -39,7 +39,7 @@ app.include_router(digest_router)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "https://dynamic-leads-generator-frontend-iota.vercel.app"],
+    allow_origins=["http://localhost:5173", "https://dynamic-leads-generator-frontend-iota.vercel.app","http://www.dynamic-leads-generator.com.s3-website.us-east-2.amazonaws.com/"],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allow_headers=[

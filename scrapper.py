@@ -206,6 +206,7 @@ class Scraper:
             )
             
             data = response.json()
+            
             current_leads = None
             url_lead_added = False
             
