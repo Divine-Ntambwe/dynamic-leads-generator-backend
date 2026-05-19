@@ -33,7 +33,7 @@ load_dotenv()
 
 app = FastAPI()
 scheduler = AsyncIOScheduler()
-executor = ThreadPoolExecutor(max_workers=5)
+executor = ThreadPoolExecutor(max_workers=10)
 
 app.include_router(digest_router)
 
@@ -132,11 +132,23 @@ class ScrapeRequest(BaseModel):
     custom_type: Optional[str] = None
     target_num: Optional[int] = 0
 
+class ScrapeRerun(BaseModel):
+    id: int = None
+    email: str = None
+    extra_details: dict = {}
+    lead_type: str = None
+    job_name: str = None
+    target_num: int = None
+    leads: int = None
+    retrigger_date: str = True
+
+
 
 # --- Routes ---
 @app.get("/")
 async def root():
     return {"message": "Welcome to the Dynamic leads API"}
+
 
 
 @app.post("/scrape")
@@ -150,15 +162,29 @@ async def scrape(
     try:
         job_name = formData.job_name or "Untitled Job"
         formData = formData.model_dump(exclude_none=True)
-        job_id = Database().create_job(formData)
+
+        extra_details = {}
+        for i in formData:
+            if i not in ["email", "job_name", "lead_type", "target_num"]:
+                extra_details[i] = formData[i] 
+
+        job_details = {
+            "email": formData.get('email'),
+            "job_name": formData.get('job_name'),
+            "lead_type": formData.get('lead_type'),
+            "target_num": formData.get('target_num'),
+            "extra_details":extra_details
+        }
+
+        job_id = Database().create_job(job_details)
         print("JOB ID:", job_id)
 
-        orchestrator = ScraperOrchestrator(formData, job_id)
+        orchestrator = ScraperOrchestrator(job_details, job_id)
         # result = await orchestrator.run()
         background_tasks.add_task(run_scraper_task, orchestrator)
         
 
-        print(f"Job {job_id} started in background")
+        # print(f"Job {job_id} started in background")
         return {"message": "Scraping started successfully", "job_id": job_id, "status": "started"}
         # return {"message": "Scraping completed successfully", "job_id": job_id, "status": "completed", "leads_found": result}
    
@@ -191,7 +217,8 @@ async def get_job_status(job_id: int, username: str = Depends(verify_token), con
         
    
     i = Scraper().get_leads_count()
-    # print("COUNT:", i)
+    
+
     return {
         "id": row["id"],
         "name": row["name"],
@@ -203,6 +230,7 @@ async def get_job_status(job_id: int, username: str = Depends(verify_token), con
         "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
         "is_complete": row["status"] in ["complete", "failed"],
         "is_success": row["status"] == "complete",
+        
     }
 
 
@@ -240,9 +268,11 @@ async def login(credentials: UserCredentials, conn=Depends(get_db)):
 @app.get("/jobs")
 async def get_jobs(username: str = Depends(verify_token), conn=Depends(get_db)):
     rows = await conn.fetch("""
-        SELECT id, name, status, lead_type, leads, triggered_at, target_leads, updated_at
+        SELECT id, name, status, lead_type, leads, triggered_at, target_leads, updated_at,job_details
         FROM jobs WHERE user_email = $1 ORDER BY triggered_at DESC
     """, username)
+
+    
     return [
         {
             "id":           row["id"],
@@ -250,9 +280,10 @@ async def get_jobs(username: str = Depends(verify_token), conn=Depends(get_db)):
             "status":       row["status"],
             "lead_type":    row["lead_type"],
             "leads":        row["leads"],
-            "triggered":    row["leads"],
+            # "triggered":    row["leads"],
             "target_leads": row["target_leads"],
             "updated_at":   row["updated_at"].isoformat() if row["updated_at"] else None,
+            "job_details": row["job_details"]
         }
         for row in rows
     ]
@@ -278,22 +309,37 @@ async def mark_lead(lead_id: int, username: str = Depends(verify_token), conn=De
 
 
 @app.post("/jobs/{job_id}/rerun")
-async def rerun_job(job_id: int, background_tasks:BackgroundTasks,username: str = Depends(verify_token)):
-
+async def rerun_job(
+    job_id: int,
+    formData: ScrapeRerun,
+    background_tasks: BackgroundTasks = None,
+    username: str = Depends(verify_token),
+    conn=Depends(get_db),
+):
     try:
-        rerun_results = Database().re_run_job(job_id,username)
-        if rerun_results and len(rerun_results) > 0:
-            rerun = {
-                "rerun":True,
-                "queries":[rerun_results[0]]
-            }
-            orchestrator = ScraperOrchestrator(rerun_results[1], job_id)
-            
-            background_tasks.add_task(run_scraper_task, orchestrator,rerun)
-            print(f"Job {job_id} started in background")
-        else:
-            raise HTTPException(status_code=404, detail="Job not found")
-        return {"message":"started"}
-    except:
-        pass
+        formData = formData.model_dump(exclude_none=True)
+        Database().update_job(job_id,"running")
+
+
+        orchestrator = ScraperOrchestrator(formData, job_id)
+        background_tasks.add_task(run_scraper_task, orchestrator)
+        
+
+        # print(f"Job {job_id} started in background")
+        return {"message": "Scraping started successfully", "job_id": job_id, "status": "started"}
+        # return {"message": "Scraping completed successfully", "job_id": job_id, "status": "completed", "leads_found": result}
+   
+    except Exception as e:
+        if job_id:
+            try:
+                async with pool.acquire() as conn:
+                    await conn.execute(
+                        "UPDATE jobs SET status = $1, updated_at = NOW() WHERE id = $2",
+                        "failed", job_id
+                    )
+            except Exception as db_error:
+                print(f"Failed to update job status: {db_error}")
+
+        print(f"Job {job_id} failed with error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Scrape failed: {str(e)}")
     

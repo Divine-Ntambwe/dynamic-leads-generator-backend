@@ -1,17 +1,19 @@
 class queryBuilder:
 
     def generate_queries(self,data):
+        details = data
+        extra = data.get("extra_details",{})
+        print("extra",extra)
         queries = []
           
-        full_loc = data.get('location', '')
+        full_loc = extra.get('location', '')
         loc = full_loc[:full_loc.find(",")]
-        print(full_loc,loc)
-        ind = data.get('industry', '')
-        pos = data.get('job_position', '')
-        title = data.get('job_title', '')
-        size = data.get('employee_range')
-        terms = data.get('custom_keywords')
-        lead_type= data.get('lead_type','')
+        ind = extra.get('industry', '')
+        pos = extra.get('job_position', '')
+        title = extra.get('job_title', '')
+        size = extra.get('employee_range')
+        terms = extra.get('custom_keywords')
+        lead_type= details.get('lead_type','')
         
         # for the industry in the specific location if looking for business leads
         if lead_type == "business":
@@ -31,6 +33,8 @@ class queryBuilder:
             elif pos and loc and ind:
                 # queries.append(f'people {ind} company {pos} in {loc} contact directory -job -hiring')
                 queries.append(f'site:za.linkedin.com people in {pos} in {ind} company in {loc} contact directory -job -hiring')
+        
+        
         if lead_type == "custom" and terms and loc:
             queries.append(f"{terms} in {loc}")
         elif lead_type == "custom" and terms:

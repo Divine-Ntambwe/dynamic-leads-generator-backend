@@ -6,6 +6,7 @@ import os
 from dotenv import load_dotenv
 import json
 import psycopg2
+from psycopg2.extras import Json
 
 load_dotenv()
 
@@ -44,6 +45,9 @@ class Database:
         
         cur = self.conn.cursor()
         
+        
+
+        #takes the job_id of a url that exists with the same query and url
         sql = """
         SELECT job_id FROM visited_urls 
         WHERE 
@@ -59,9 +63,10 @@ class Database:
         else:
             job_id = result[0]
 
+        #if they url was found it checks if the job id belongs to the user
         cur.execute("""
-            SELECT * FROM jobs WHERE id = %s AND user_email = %s
-        """, (job_id, user_email))
+            SELECT * FROM jobs WHERE id = %s
+        """, (job_id,))
         self.conn.commit()
         final_result = cur.fetchone()
         return final_result is not None
@@ -85,11 +90,12 @@ class Database:
         required_fields = ['job_id', 'job_name', 'lead_type', 'email', 'phone', 'website', 'organization_name', 'job_position', 'notes']
 
         for lead in leads:
-            if lead.get('organization_name') is None and lead.get('name') is not None:
-                lead['organization_name'] = lead.get('name')
-            for field in required_fields:
-                if field not in lead:
-                    lead[field] = None
+            if lead is not None:
+                if lead.get('organization_name') is None and lead.get('name') is not None:
+                    lead['organization_name'] = lead.get('name')
+                for field in required_fields:
+                    if field not in lead:
+                        lead[field] = None
 
         if leads:
             cur.executemany(
@@ -103,9 +109,15 @@ class Database:
 
         return len(leads)
 
+    
     def get_leads_count(self, job_id):
         cur = self.conn.cursor()
         cur.execute("SELECT COUNT(*) FROM leads WHERE job_id = %s", (job_id,))
+        return cur.fetchone()[0]
+    
+    def get_rerun_leads_count(self, job_id,job_time):
+        cur = self.conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM leads WHERE job_id = %s AND created_at < %s ", (job_id,job_time))
         return cur.fetchone()[0]
 
     def get_query_progress(self, query):
@@ -118,11 +130,14 @@ class Database:
         return result if result else (0, False)
 
     def create_job(self, job_details):
+
+        
+        print("Creating job with details:", job_details)
         cur = self.conn.cursor()
         cur.execute(
             """
-            INSERT INTO jobs (user_email, name, lead_type, status, triggered_at, updated_at, location, job_title,target_leads,industry,custom_keywords)
-            VALUES (%s, %s, %s, %s,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,%s,%s,%s,%s,%s)
+            INSERT INTO jobs (user_email, name, lead_type, status, triggered_at, updated_at, target_leads,job_details)
+            VALUES (%s, %s, %s,%s,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,%s,%s)
             RETURNING id
             """,
             (
@@ -130,11 +145,8 @@ class Database:
                 job_details.get('job_name'),
                 job_details.get('lead_type'),
                 "running",
-                job_details.get('location'),
-                job_details.get('job_title',""),
                 job_details.get('target_num'),
-                job_details.get('industry'),
-                job_details.get('custom_keywords')
+                Json(job_details.get('extra_details',"")),
             ),
         )
         result = cur.fetchone()
@@ -198,6 +210,17 @@ UPDATE jobs SET status = 'running' WHERE user_email = %s and id=%s
         self.conn.commit()
         cur.close()
         return
+    def update_job(self,job_id,status):
+        cur = self.conn.cursor()
+        cur.execute(
+            """
+            UPDATE jobs SET status = %s, updated_at = CURRENT_TIMESTAMP
+            WHERE id = %s
+            """,
+            (status,job_id)
+        )
+        self.conn.commit()
+        cur.close()
 
     def look_for_unfinished(self):
         cur = self.conn.cursor()

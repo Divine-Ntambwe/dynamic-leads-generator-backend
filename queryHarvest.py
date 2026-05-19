@@ -8,16 +8,18 @@ class queryHarvest:
         self.search_api = SearchAPI()
 
     def harvest_query(self, query,job_details,job_id, max_urls_per_query=100):
-        #creates a job queue and the queue id becomes the job id
+       
         
         result = ""
         new_links = []
-        target_num = job_details.get('target_num',"") + 10 #add buffer to target num to account for duplicates and failed scrapes
+        target_num = job_details.get('target_num',"") +10#add buffer to target num to account for duplicates and failed scrapes
         user_email = job_details.get('email',"")
         print(f"harvesting query: {query} for job id:{job_id} with target num:{target_num}")
-
-        for start in range(1,target_num+1,10):
+        start = 1
+      
+        while len(new_links) < target_num and len(new_links) < max_urls_per_query:
             links = self.search_api.search_google(query, start)
+            start+=10
             
             
             if not links:
