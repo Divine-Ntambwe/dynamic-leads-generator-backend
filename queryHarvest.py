@@ -25,7 +25,6 @@ class queryHarvest:
             if not links:
                 print(f"no links found for search query:{query} job id:{job_id}")
                 result = f"no links found for search query:{query} job id:{job_id}"
-                self.db.mark_job_completed(job_id,"failed")
                 continue
 
             count = 0
