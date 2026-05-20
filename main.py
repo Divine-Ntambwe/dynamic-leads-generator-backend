@@ -200,6 +200,8 @@ async def scrape(
                 print(f"Failed to update job status: {db_error}")
 
         print(f"Job {job_id} failed with error: {str(e)}")
+        if str(e) == "current transaction is aborted, commands ignored until end of transaction block":
+            raise HTTPException(status_code=403, detail=f"Scrape failed: Can not run another job while another is in progress. Please wait for the current job to finish before starting a new one.")
         raise HTTPException(status_code=500, detail=f"Scrape failed: {str(e)}")
 
 
@@ -216,7 +218,6 @@ async def get_job_status(job_id: int, username: str = Depends(verify_token), con
         raise HTTPException(status_code=404, detail="Job not found")
         
    
-    i = Scraper().get_leads_count()
     
 
     return {
@@ -224,7 +225,7 @@ async def get_job_status(job_id: int, username: str = Depends(verify_token), con
         "name": row["name"],
         "status": row["status"],
         "lead_type": row["lead_type"],
-        "leads": i,
+        "leads": row["leads"],
         "target_leads": row["target_leads"],
         "triggered_at": row["triggered_at"].isoformat() if row["triggered_at"] else None,
         "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,

@@ -11,7 +11,6 @@ from pathlib import Path
 import sys
 from database import Database
 from concurrent.futures import ThreadPoolExecutor
-import threading
 import requests
 
 # Fix for Windows asyncio subprocess issues
@@ -54,15 +53,12 @@ EXCLUDE_SELECTORS = ", ".join([
 
 class Scraper:
     _instance = None
-    _lock = threading.Lock()
     
     def __new__(cls):
         """Singleton pattern - ensures only one instance exists"""
         if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = super().__new__(cls)
-                    cls._instance._initialized = False
+            cls._instance = super().__new__(cls)
+            cls._instance._initialized = False
         return cls._instance
     
     def __init__(self):
@@ -70,23 +66,19 @@ class Scraper:
             return
         self.db = Database()
         self.count = 0
-        self.count_lock = threading.Lock()
         self._initialized = True
         
 
     def get_leads_count(self):
-        with self.count_lock:
-            print(self.count)
-            return self.count
+        print(self.count)
+        return self.count
 
     def inc_count(self, num=1):
-        with self.count_lock:
-            self.count += num
+        self.count += num
 
     def _should_stop(self, target_schools):
         """Check if we've reached the target without modifying state"""
-        with self.count_lock:
-            return self.count >= target_schools
+        return self.count >= target_schools
    
     def _scrape_single_url(self, url, target_schools, job_id, job_details, lead_type, instruction,total_leads):
         """Scrape a single URL and return leads. Designed for concurrent execution."""
@@ -253,6 +245,11 @@ class Scraper:
                 self.db.mark_url_visited(url, job_id)
                 self.inc_count()
                 total_leads.append(current_leads)
+                # Increment the leads count for this job
+                try:
+                    self.db.increment_job_leads(job_id)
+                except Exception as e:
+                    print(f"Error incrementing job leads count: {e}")
                 print(f"Leads extracted from {url}: {current_leads}")
             else:
                 # self.db.mark_url_visited(url, job_id)
@@ -306,12 +303,11 @@ class Scraper:
                     url_leads = future.result()
                     
                     # Only add leads if we haven't reached target yet
-                    with self.count_lock:
-                        if self.count < target_schools:
-                            all_leads.extend(url_leads)
-                        elif not target_reached:
-                            print(f"Target count reached: {self.count}/{target_schools}. Continuing to collect remaining results.")
-                            target_reached = True
+                    if self.count < target_schools:
+                        all_leads.extend(url_leads)
+                    elif not target_reached:
+                        print(f"Target count reached: {self.count}/{target_schools}. Continuing to collect remaining results.")
+                        target_reached = True
                 except Exception as e:
                     print(f"Error in concurrent execution: {e}")
         
