@@ -29,7 +29,7 @@ class queryBuilder:
         if lead_type == "people":
             if title and pos and loc and ind:
                 # queries.append(f'people {ind} company {title} of {pos} in {loc} contact directory -job -hiring' )
-                queries.append(f'site:za.linkedin.com people {ind} company {title} of {pos} in {loc} contact directory -job -hiring' )
+                queries.append(f'site:za.linkedin.com people in {ind} company {title} of {pos} in {loc} contact directory -job -hiring' )
             elif pos and loc and ind:
                 # queries.append(f'people {ind} company {pos} in {loc} contact directory -job -hiring')
                 queries.append(f'site:za.linkedin.com people in {pos} in {ind} company in {loc} contact directory -job -hiring')

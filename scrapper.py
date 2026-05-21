@@ -238,7 +238,8 @@ class Scraper:
             else:
                 for result in data.get('results', []):
                     content = json.loads(result.get("extracted_content"))[0]
-                    url_leads.append({**job_details_with_id, **content})
+                    current_leads = {**job_details_with_id, **content}
+                    url_leads.append(current_leads)
                     url_lead_added = True
             
             if url_lead_added:
