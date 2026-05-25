@@ -70,7 +70,6 @@ async def run_digest_for_user(row: dict, pool):
     recipient  = row["recipient_email"] or user_email
     job_id     = None
 
-    # Explicit toggle flags (TC_10–TC_13)
     include_new_leads        = bool(row.get("new_leads", True))
     include_contacted_leads  = bool(row.get("contacted_leads", False))
 
@@ -174,17 +173,14 @@ async def run_digest_for_user(row: dict, pool):
             )
             print(f"[Digest] Job {job_id} complete — {leads_found} leads found")
 
-            # TC_9 / TC_10: only fetch lead details when new_leads is ON
             lead_details = []
             if include_new_leads and leads_found > 0:
                 lead_details = await _fetch_lead_details(conn, job_id)
 
-            # TC_11 / TC_12: only fetch contacted count when toggle is ON
             contacted_count = None
             if include_contacted_leads:
                 contacted_count = await _fetch_contacted_count(conn, job_id)
 
-        # ── Decide which TC scenario applies (for logging clarity) ─────
         if include_new_leads and include_contacted_leads:
             print(f"[Digest] TC_9 / TC_11 path — both sections included")
         elif include_new_leads and not include_contacted_leads:
@@ -221,7 +217,7 @@ async def run_digest_for_user(row: dict, pool):
 # ── DB helpers ─────────────────────────────────────────────────────────────
 
 async def _fetch_lead_details(conn, job_id: int) -> list[dict]:
-    """Return [{name, email, position}] for leads in this job — schema-aware."""
+    """Return [{name, email, phone}] for leads in this job — schema-aware."""
     try:
         col_rows = await conn.fetch(
             """
@@ -235,16 +231,16 @@ async def _fetch_lead_details(conn, job_id: int) -> list[dict]:
             (c for c in ("name", "organization_name", "company_name", "full_name") if c in cols),
             None,
         )
-        email_col    = "email" if "email" in cols else None
-        position_col = next(
-            (c for c in ("job_position", "position", "title", "job_title") if c in cols),
+        email_col = "email" if "email" in cols else None
+        phone_col = next(
+            (c for c in ("phone", "phone_number", "number", "contact_number", "mobile") if c in cols),
             None,
         )
 
         select_parts = [
-            f"{name_col} AS name"         if name_col     else "NULL::text AS name",
-            f"{email_col} AS email"       if email_col    else "NULL::text AS email",
-            f"{position_col} AS position" if position_col else "NULL::text AS position",
+            f"{name_col} AS name"   if name_col   else "NULL::text AS name",
+            f"{email_col} AS email" if email_col  else "NULL::text AS email",
+            f"{phone_col} AS phone" if phone_col  else "NULL::text AS phone",
         ]
         order_col = "created_at" if "created_at" in cols else "id"
 
@@ -261,15 +257,15 @@ async def _fetch_lead_details(conn, job_id: int) -> list[dict]:
         for r in rows:
             email_clean = _flatten_email(r["email"])
             name_clean  = _clean_text(r["name"], default="Unknown")
-            pos_clean   = _clean_text(r["position"], default="—")
+            phone_clean = _clean_text(r["phone"], default="—")
 
             if name_clean == "Unknown" and not email_clean:
                 continue
 
             results.append({
-                "name":     name_clean,
-                "email":    email_clean or "—",
-                "position": pos_clean,
+                "name":  name_clean,
+                "email": email_clean or "—",
+                "phone": phone_clean,
             })
 
         print(f"[Digest] Prepared {len(results)} lead rows for email")
@@ -281,7 +277,7 @@ async def _fetch_lead_details(conn, job_id: int) -> list[dict]:
 
 
 async def _fetch_contacted_count(conn, job_id: int) -> int:
-    """TC_11: Count leads marked as contacted for this specific job run."""
+    """Count leads marked as contacted for this specific job run."""
     try:
         col_rows = await conn.fetch(
             """
@@ -315,7 +311,6 @@ def _send_summary_email(
     include_new_leads: bool,
     include_contacted_leads: bool,
 ):
-    # ── Plain-text body ────────────────────────────────────────────────
     lines = []
 
     if include_new_leads:
@@ -324,8 +319,8 @@ def _send_summary_email(
         if lead_details:
             for idx, lead in enumerate(lead_details, start=1):
                 lines.append(f"{idx}. {lead['name']}")
-                lines.append(f"   Email:    {lead['email']}")
-                lines.append(f"   Position: {lead['position']}")
+                lines.append(f"   Email: {lead['email']}")
+                lines.append(f"   Phone: {lead['phone']}")
                 lines.append("")
         else:
             lines.append("(No leads found this week.)")
@@ -334,7 +329,6 @@ def _send_summary_email(
     if include_contacted_leads:
         lines.append(f"Leads marked as contacted (this run): {contacted_count or 0}")
 
-    # TC_13: both toggles OFF
     if not include_new_leads and not include_contacted_leads:
         content = (
             "⚠️  No content sections were selected for this digest.\n"
@@ -387,7 +381,6 @@ def _build_html_email(
     new_leads_summary = ""
     leads_table_html  = ""
 
-    # ── TC_9 / TC_10: New leads section ────────────────────────────────
     if include_new_leads:
         new_leads_summary = f"""
         <tr>
@@ -404,9 +397,9 @@ def _build_html_email(
         if lead_details:
             rows_html = ""
             for lead in lead_details:
-                name     = lead.get("name") or "Unknown"
-                email    = lead.get("email") or "—"
-                position = lead.get("position") or "—"
+                name  = lead.get("name") or "Unknown"
+                email = lead.get("email") or "—"
+                phone = lead.get("phone") or "—"
 
                 if "@" in email and "," not in email:
                     email_html = f'<a href="mailto:{email}" style="color:#ce673b;text-decoration:none;">{email}</a>'
@@ -426,7 +419,7 @@ def _build_html_email(
                   </td>
                   <td style="padding:14px 16px;border-bottom:1px solid #f0ede9;
                              font-size:13px;color:#726965;vertical-align:top;width:30%;">
-                    {position}
+                    {phone}
                   </td>
                 </tr>
                 """
@@ -454,7 +447,7 @@ def _build_html_email(
                       <th align="left" style="padding:10px 16px;font-size:11px;
                                               letter-spacing:1px;color:#726965;
                                               text-transform:uppercase;border-bottom:1px solid #e3e0dd;
-                                              font-family:monospace;font-weight:600;">Position</th>
+                                              font-family:monospace;font-weight:600;">Phone</th>
                     </tr>
                   </thead>
                   <tbody>{rows_html}</tbody>
@@ -463,7 +456,6 @@ def _build_html_email(
             </tr>
             """
 
-    # ── TC_11 / TC_12: Contacted section ───────────────────────────────
     contacted_row = ""
     if include_contacted_leads:
         contacted_row = f"""
@@ -477,7 +469,6 @@ def _build_html_email(
         </tr>
         """
 
-    # ── TC_13: explicit no-content warning ─────────────────────────────
     if not include_new_leads and not include_contacted_leads:
         summary_body = """
         <tr>
