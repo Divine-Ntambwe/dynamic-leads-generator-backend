@@ -6,6 +6,8 @@ import os
 import requests
 from dotenv import load_dotenv
 from database import Database
+import http.client
+import json
 load_dotenv()
 
 class SearchAPI:
@@ -15,36 +17,37 @@ class SearchAPI:
 
     # SERPAPI_KEY = "c954f755cdd0317ea32b4c1bcffd9abe4cc4fb01ecbadf3379cbf9700050a98e"
     
-    SERPAPI_KEY = os.getenv("SERPAPI_KEY")
-    MAX_RESULTS_PER_PAGE = 10
-    MAX_START_POSITION = 20  # SerpAPI max is 100 results (0-90 in steps of 10)
+    SERPERAPI_KEY = os.getenv("SERPERAPI_KEY")
     
-    #returns only one page of results
-    def search_google(self, query, start=0): 
-        url = "https://serpapi.com/search"
-        params = {
-            "q": query, #search term
-            "api_key": self.SERPAPI_KEY,
-            "engine": "google",
-            "num": 10,
-            "start": start
-        }
-        
+    
+    def search_engines(self, query,start=1):
         try:
-            response = requests.get(url, params=params, timeout=30)
-            response.raise_for_status()
-            results = response.json()
+            conn = http.client.HTTPSConnection("google.serper.dev")
+            payload = json.dumps([
+            {
+                "q": query,
+                "page": start
+            }
+            ])
 
+            headers = {
+            'X-API-KEY': self.SERPERAPI_KEY,
+            'Content-Type': 'application/json'
+            }
+
+            conn.request("POST", "/search", payload, headers)
+            res = conn.getresponse()
+            data = res.read()
+            results = json.loads(data.decode("utf-8"))[0].get("organic", [])
             urls = []
-            for result in results.get("organic_results", []):
+            for result in results:
                 link = result.get("link")
                 if link and not any(x in link.lower() for x in [
                      "instagram.com"
                     "google.com", "youtube.com", "twitter.com"
                 ]):
                     urls.append(link)
-            
+            print(urls)
             return urls
         except Exception as e:
-            print(f"Search API error for query '{query}' at start={start}: {e}")
-            return []
+            print(f"Error during search: {e}")        

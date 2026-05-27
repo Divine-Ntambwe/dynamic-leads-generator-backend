@@ -29,12 +29,26 @@ class queryBuilder:
         if lead_type == "people":
             if title and pos and loc and ind:
                 # queries.append(f'people {ind} company {title} of {pos} in {loc} contact directory -job -hiring' )
-                queries.append(f'site:za.linkedin.com people in {ind} company {title} of {pos} in {loc} contact directory -job -hiring' )
+                queries.append(f'site:za.linkedin.com people - {ind} company {title} of {pos} in {loc} contact directory -job -hiring' )
             elif pos and loc and ind:
                 # queries.append(f'people {ind} company {pos} in {loc} contact directory -job -hiring')
-                queries.append(f'site:za.linkedin.com people in {pos} in {ind} company in {loc} contact directory -job -hiring')
-        
-        
+                queries.append(f'site:za.linkedin.com people - {pos} in {ind} company in {loc} contact directory -job -hiring')
+            elif loc and ind and title:
+                # queries.append(f'people {ind} company {title} in {loc} contact directory -job -hiring')
+                queries.append(f'site:za.linkedin.com people - {title} in {ind} company in {loc} contact directory -job -hiring')
+            elif loc and pos:
+                # queries.append(f'people {pos} in {loc} contact directory -job -hiring')
+                queries.append(f'site:za.linkedin.com people - {pos} in {loc} contact directory -job -hiring')
+            elif ind and pos:
+                # queries.append(f'people {pos} in {ind} company contact directory -job -hiring')
+                queries.append(f'site:za.linkedin.com people - {pos} in {ind} company contact directory -job -hiring')
+            elif ind and title:
+                # queries.append(f'people {title} in {ind} company contact directory -job -hiring')
+                queries.append(f'site:za.linkedin.com people - {title} of {ind} company contact directory -job -hiring')
+            elif loc and title:
+                # queries.append(f'people {title} in {loc} contact directory -job -hiring')
+                queries.append(f'site:za.linkedin.com people - {title} in {loc} contact directory -job -hiring')
+
         if lead_type == "custom" and terms and loc:
             queries.append(f"{terms} in {loc}")
         elif lead_type == "custom" and terms:

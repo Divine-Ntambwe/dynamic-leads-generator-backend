@@ -1,6 +1,8 @@
 from searchApi import SearchAPI
 from database import Database
 import math
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
 class queryHarvest:
     def __init__(self: int = None):
@@ -26,32 +28,40 @@ class queryHarvest:
         user_email = job_details.get('email',"")
         print(f"harvesting query: {query} for job id:{job_id} with target num:{target_num}")
         start = 1
+        links_lock = Lock()
       
-        while len(new_links) < target_num and len(new_links) < max_urls_per_query and start < 100: #limit to first 100 results to avoid excessive scraping
-            links = self.search_api.search_google(query, start)
-            start+=10
+        while len(new_links) < target_num and start <= 4: #limit to 100 pages to avoid excessive scraping
+            links = self.search_api.search_engines(query, start)
+            start+=1
             
-            
+            print("taken links:"+ str(links))
             if not links:
                 print(f"no links found for search query:{query} job id:{job_id}")
                 result = f"no links found for search query:{query} job id:{job_id}"
                 continue
 
-            count = 0
-            for link in links:
-                if count >= target_num:
-                    print("Reached target school count during harvesting")
-                    break
-
-                from utils import hash_url
-                url_hash = hash_url(link)
-                exists = self.db.url_exists( user_email,query, link)
+            def clean_links(link):
+                with links_lock:
+                    if len(new_links) >= target_num:
+                        print("Reached target school count during harvesting")
+                        return
+                
+                exists = self.db.url_exists(user_email, query, link)
                 if not exists:
-                    count+=1
-                    new_links.append(link)
-                    self.db.add_url(link, job_id, query)
+                    with links_lock:
+                        if len(new_links) < target_num:
+                            new_links.append(link)
+                            self.db.add_url(link, job_id, query)
                 else:
                     print(f"{link} has already been scrapped")
+
+                    
+            with ThreadPoolExecutor(max_workers=10) as executor:
+                futures = [executor.submit(clean_links, link) for link in links]
+                # Wait for all threads to complete before continuing
+                for future in futures:
+                    future.result()
+            
             new_links = list(set(new_links)) #remove duplicates
             if len(new_links) >= max_urls_per_query:
                 break
@@ -61,6 +71,5 @@ class queryHarvest:
             self.db.mark_job_completed(job_id,"failed")
         else:
             result = f"found {len(new_links)} new urls for search query:{query} job id:{job_id}"
-            print
 
         return {"result": result, "urls": new_links, "job_id": job_id}
