@@ -20,9 +20,10 @@ class queryHarvest:
 
         if minimum_links < 30:
             num_of_additional_links = 10 
-        else:
+        elif minimum_links <= 70:
             num_of_additional_links = math.ceil(minimum_links * 0.3)
-        
+        elif minimum_links > 70 and minimum_links <= 100:
+            num_of_additional_links = 0
 
         target_num = minimum_links + num_of_additional_links
         user_email = job_details.get('email',"")
@@ -34,7 +35,6 @@ class queryHarvest:
             links = self.search_api.search_engines(query, start)
             start+=1
             
-            print("taken links:"+ str(links))
             if not links:
                 print(f"no links found for search query:{query} job id:{job_id}")
                 result = f"no links found for search query:{query} job id:{job_id}"

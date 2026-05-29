@@ -47,7 +47,6 @@ class SearchAPI:
                     "google.com", "youtube.com", "twitter.com"
                 ]):
                     urls.append(link)
-            print(urls)
             return urls
         except Exception as e:
             print(f"Error during search: {e}")        
