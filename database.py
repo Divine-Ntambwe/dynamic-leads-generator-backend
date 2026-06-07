@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 import json
 import psycopg2
 from psycopg2.extras import Json
+# from psycopg2.extras import Jsonb
 
 load_dotenv()
 
@@ -279,7 +280,7 @@ class Database:
                     conn.commit()
         except Exception as e:
             print(f"Error incrementing job leads: {e}")
-
+   
     def look_for_unfinished(self):
         try:
             with psycopg2.connect(self.DATABASE_URL) as conn:
@@ -289,7 +290,28 @@ class Database:
         except Exception as e:
             print(f"Error looking for unfinished jobs: {e}")
 
+    # def new_email(self):
+    #     try:
+    #         with psycopg2.connect(self.DATABASE_URL) as conn:
+    #             with conn.cursor() as cur:
+    #                 cur.execute("SELECT id,email FROM leads WHERE email IS NOT NULL")
+    #                 emails_arr = cur.fetchall()
+    #                 for i in emails_arr:
+    #                     (id,emails) = i
+    #                     print(id)
+    #                     if emails is not None:
+    #                         obj = []
+    #                         for email in emails:
+    #                             obj.append({"email": email, "verified":True})
+    #                         print(obj)
+    #                         cur.execute("UPDATE leads SET emails = %s WHERE id = %s", (Jsonb(obj),id))
+    #                     break
+    #                 conn.commit()
+    #     except Exception as e:
+    #         print(f"Error looking for unfinished jobs: {e}")
 
+
+# Database().new_email()
 
 # --- Helper to create tables on startup ---
 async def init_db(pool):

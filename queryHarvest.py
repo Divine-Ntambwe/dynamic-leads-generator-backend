@@ -31,7 +31,7 @@ class queryHarvest:
         start = 1
         links_lock = Lock()
       
-        while len(new_links) < target_num and start <= 10: #limit to 100 pages to avoid excessive scraping
+        while len(new_links) < target_num and start <= 100: #limit to 100 pages to avoid excessive scraping
             links = self.search_api.search_engines(query, start)
             start+=1
             

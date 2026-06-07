@@ -39,6 +39,7 @@ class SearchAPI:
             res = conn.getresponse()
             data = res.read()
             results = json.loads(data.decode("utf-8"))[0].get("organic", [])
+            print("RESULTS", results)
             urls = []
             for result in results:
                 link = result.get("link")
